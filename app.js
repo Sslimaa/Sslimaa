@@ -88,12 +88,31 @@
 
   L.control.zoom({ position: "topright" }).addTo(map);
 
+  const lightGrayBase = L.layerGroup([
+    L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+      {
+        attribution: "Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ",
+        maxZoom: 16
+      }
+    ),
+    L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+      {
+        maxZoom: 16,
+        pane: "overlayPane"
+      }
+    )
+  ]);
+
   const baseMaps = {
+    "Mapa Limpo (Recomendado)": lightGrayBase,
     "Mapa de Ruas": L.tileLayer(
       "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
       {
         attribution: "Tiles &copy; Esri &mdash; Source: Esri, TomTom, Garmin, FAO, NOAA, USGS",
-        maxZoom: 19
+        maxZoom: 19,
+        className: "tile-streets-soft"
       }
     ),
     "Satélite": L.tileLayer(
@@ -112,7 +131,7 @@
     )
   };
 
-  baseMaps["Mapa de Ruas"].addTo(map);
+  baseMaps["Mapa Limpo (Recomendado)"].addTo(map);
   L.control.layers(baseMaps, null, { position: "topright", collapsed: true }).addTo(map);
 
   // Grupos de camadas
@@ -125,6 +144,26 @@
     route: L.layerGroup().addTo(map),
     pins: L.layerGroup().addTo(map)
   };
+
+  const segmentLines = [];
+  const poiMarkers = {};
+
+  function setRouteFocusMode(active) {
+    segmentLines.forEach(({ line, type }) => {
+      const meta = TYPE_META[type];
+      line.setStyle({
+        opacity: active ? 0.24 : meta.opacity,
+        weight: active ? Math.max(2, meta.weight - 1.5) : meta.weight
+      });
+    });
+
+    Object.entries(poiMarkers).forEach(([id, marker]) => {
+      const el = marker.getElement();
+      if (!el) return;
+      const isEndpoint = id === state.originId || id === state.destId;
+      el.classList.toggle("dimmed-poi", active && !isEndpoint);
+    });
+  }
 
   // Atualiza contador de km da malha no painel
   document.getElementById("networkKm").textContent = `${formatKm(totalBikeKm)} mapeados`;
@@ -154,6 +193,7 @@
       `;
       line.bindPopup(popupHtml);
       line.addTo(layers[seg.type]);
+      segmentLines.push({ line, type: seg.type });
     });
   }
 
@@ -164,8 +204,8 @@
       const icon = L.divIcon({
         className: "",
         html: `<div class="poi-marker" title="${node.name}"></div>`,
-        iconSize: [12, 12],
-        iconAnchor: [6, 6]
+        iconSize: [9, 9],
+        iconAnchor: [4.5, 4.5]
       });
 
       const marker = L.marker([node.lat, node.lng], { icon });
@@ -193,6 +233,7 @@
 
       marker.bindPopup(popupEl);
       marker.addTo(layers.pois);
+      poiMarkers[id] = marker;
     });
   }
 
@@ -398,11 +439,12 @@
     const activeLine = L.polyline(fullCoords, {
       color: "#0284c7",
       weight: 6,
-      opacity: 0.95,
+      opacity: 0.98,
       lineCap: "round",
       lineJoin: "round"
     }).addTo(layers.route);
 
+    setRouteFocusMode(true);
     map.fitBounds(activeLine.getBounds(), { padding: [60, 60] });
 
     // Atualiza métricas no painel
@@ -535,6 +577,7 @@
     destInput.value = "";
     layers.route.clearLayers();
     layers.pins.clearLayers();
+    setRouteFocusMode(false);
     document.getElementById("routeResult").classList.add("hidden");
     document.getElementById("presetsSection").classList.remove("hidden");
     map.setView(data.center, data.zoom);
