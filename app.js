@@ -33,6 +33,8 @@
       mode: null, // "sim" | "gps"
       paused: false,
       voice: true,
+      thirdPerson: true,
+      lastBearing: 0,
       currentStepIdx: -1,
       progressDist: 0,
       rafId: null,
@@ -893,19 +895,66 @@
     return bestRouteKm;
   }
 
-  function updateCyclistMarker(latlng) {
+  const mapContainer = document.querySelector(".map-container");
+  const navCamBtn = document.getElementById("navCamBtn");
+
+  function calculateBearing(lat1, lon1, lat2, lon2) {
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const toDeg = (rad) => (rad * 180) / Math.PI;
+    const phi1 = toRad(lat1);
+    const phi2 = toRad(lat2);
+    const dLambda = toRad(lon2 - lon1);
+    const y = Math.sin(dLambda) * Math.cos(phi2);
+    const x =
+      Math.cos(phi1) * Math.sin(phi2) -
+      Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
+    return (toDeg(Math.atan2(y, x)) + 360) % 360;
+  }
+
+  function applyCameraMode() {
+    const enable3d = state.nav.active && state.nav.thirdPerson;
+    mapContainer.classList.toggle("nav-3d-mode", enable3d);
+    navCamBtn.classList.toggle("active", state.nav.thirdPerson);
+    navCamBtn.textContent = state.nav.thirdPerson ? "3ª Pessoa" : "2D";
+  }
+
+  function getBikeMarkerHtml(bearingDeg) {
+    return `
+      <div class="cyclist-marker" aria-label="Sua bicicleta">
+        <div class="cyclist-heading-wrap" style="transform: rotate(${bearingDeg.toFixed(1)}deg)">
+          <div class="cyclist-cone"></div>
+          <div class="cyclist-pulse"></div>
+        </div>
+        <div class="cyclist-bike-badge">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="5.5" cy="17.5" r="3.5" />
+            <circle cx="18.5" cy="17.5" r="3.5" />
+            <path d="M15 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm-3 11.5V14l-3-3 4-3 2 3h2" />
+          </svg>
+        </div>
+      </div>
+    `;
+  }
+
+  function updateCyclistMarker(latlng, bearingDeg = state.nav.lastBearing) {
+    state.nav.lastBearing = bearingDeg;
     if (!state.nav.marker) {
       state.nav.marker = L.marker(latlng, {
         icon: L.divIcon({
           className: "",
-          html: `<div class="cyclist-marker"><div class="cyclist-pulse"></div><div class="cyclist-core"></div></div>`,
-          iconSize: [22, 22],
-          iconAnchor: [11, 11]
+          html: getBikeMarkerHtml(bearingDeg),
+          iconSize: [56, 56],
+          iconAnchor: [28, 28]
         }),
         zIndexOffset: 900
       }).addTo(layers.pins);
     } else {
       state.nav.marker.setLatLng(latlng);
+      const el = state.nav.marker.getElement();
+      const wrap = el && el.querySelector(".cyclist-heading-wrap");
+      if (wrap) {
+        wrap.style.transform = `rotate(${bearingDeg.toFixed(1)}deg)`;
+      }
     }
   }
 
@@ -1003,6 +1052,7 @@
       window.speechSynthesis.cancel();
     }
 
+    applyCameraMode();
     navHud.classList.add("hidden");
     navPauseBtn.classList.remove("hidden");
     navPauseBtn.textContent = "Pausar";
@@ -1025,15 +1075,22 @@
     if (state.nav.progressDist >= route.totalKm) {
       state.nav.progressDist = route.totalKm;
       const endPt = getPointAtDistance(route, route.totalKm);
-      updateCyclistMarker(endPt);
+      updateCyclistMarker(endPt, state.nav.lastBearing);
       map.panTo(endPt, { animate: true });
       finishNavigation();
       return;
     }
 
     const pt = getPointAtDistance(route, state.nav.progressDist);
-    updateCyclistMarker(pt);
-    map.panTo(pt, { animate: false });
+    const aheadPt = getPointAtDistance(route, Math.min(route.totalKm, state.nav.progressDist + 0.14));
+    const bearing = calculateBearing(pt[0], pt[1], aheadPt[0], aheadPt[1]);
+
+    updateCyclistMarker(pt, bearing);
+    // Câmera de 3ª pessoa foca ligeiramente à frente da bicicleta
+    const camTarget = state.nav.thirdPerson
+      ? getPointAtDistance(route, Math.min(route.totalKm, state.nav.progressDist + 0.22))
+      : pt;
+    map.panTo(camTarget, { animate: false });
     updateNavigationUI(state.nav.progressDist, true);
 
     state.nav.rafId = requestAnimationFrame(runSimulationFrame);
@@ -1064,10 +1121,13 @@
     navPauseBtn.classList.remove("hidden");
     navPauseBtn.textContent = "Pausar";
     navHud.classList.remove("hidden");
+    applyCameraMode();
 
     const startPt = state.activeRoute.fullCoords[0];
-    updateCyclistMarker(startPt);
-    map.setView(startPt, 15, { animate: true });
+    const nextPt = getPointAtDistance(state.activeRoute, Math.min(state.activeRoute.totalKm, 0.14));
+    const startBearing = calculateBearing(startPt[0], startPt[1], nextPt[0], nextPt[1]);
+    updateCyclistMarker(startPt, startBearing);
+    map.setView(startPt, 16, { animate: true });
     updateNavigationUI(0, true);
 
     state.nav.rafId = requestAnimationFrame(runSimulationFrame);
@@ -1090,20 +1150,30 @@
     navModePill.textContent = "GPS ao vivo";
     navPauseBtn.classList.add("hidden");
     navHud.classList.remove("hidden");
+    applyCameraMode();
 
     const startPt = state.activeRoute.fullCoords[0];
-    updateCyclistMarker(startPt);
+    const nextPt = getPointAtDistance(state.activeRoute, Math.min(state.activeRoute.totalKm, 0.14));
+    const startBearing = calculateBearing(startPt[0], startPt[1], nextPt[0], nextPt[1]);
+    updateCyclistMarker(startPt, startBearing);
+    map.setView(startPt, 16, { animate: true });
     updateNavigationUI(0, true);
     showToast("Aguardando sinal do GPS...");
 
     state.nav.watchId = navigator.geolocation.watchPosition(
       (pos) => {
         if (!state.nav.active || state.nav.mode !== "gps") return;
-        const { latitude, longitude } = pos.coords;
-        updateCyclistMarker([latitude, longitude]);
-        map.panTo([latitude, longitude], { animate: true });
-
+        const { latitude, longitude, heading } = pos.coords;
         const routeKm = findClosestDistanceOnRoute(state.activeRoute, latitude, longitude);
+        const aheadPt = getPointAtDistance(state.activeRoute, Math.min(state.activeRoute.totalKm, routeKm + 0.14));
+        const bearing =
+          typeof heading === "number" && !Number.isNaN(heading)
+            ? heading
+            : calculateBearing(latitude, longitude, aheadPt[0], aheadPt[1]);
+
+        updateCyclistMarker([latitude, longitude], bearing);
+        map.panTo(state.nav.thirdPerson ? aheadPt : [latitude, longitude], { animate: true });
+
         state.nav.progressDist = routeKm;
         updateNavigationUI(routeKm, true);
 
@@ -1127,6 +1197,11 @@
       const bounds = L.latLngBounds(state.activeRoute.fullCoords);
       map.fitBounds(bounds, { padding: [60, 60] });
     }
+  });
+
+  navCamBtn.addEventListener("click", () => {
+    state.nav.thirdPerson = !state.nav.thirdPerson;
+    applyCameraMode();
   });
 
   navPauseBtn.addEventListener("click", () => {
