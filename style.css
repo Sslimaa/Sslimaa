@@ -1174,7 +1174,254 @@ html, body {
 }
 
 /* ==========================================================================
-   Responsividade (Mobile)
+   Marcação Colaborativa de Pontos (FAB, Modal e Marcadores)
+   ========================================================================== */
+.swatch-report {
+  background: #e11d48;
+}
+
+.fab-report {
+  position: absolute;
+  bottom: 70px;
+  right: 16px;
+  z-index: 950;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 44px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 999px;
+  background: #0f172a;
+  color: #ffffff;
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 0.82rem;
+  font-weight: 700;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.28);
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.fab-report:hover {
+  background: #1e293b;
+  transform: translateY(-1px);
+}
+
+.fab-report.active {
+  background: #e11d48;
+  box-shadow: 0 8px 22px rgba(225, 29, 72, 0.35);
+}
+
+/* Modal / Bottom Sheet */
+.report-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.report-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(2px);
+}
+
+.report-modal-card {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  background: var(--bg-surface);
+  border-radius: 16px;
+  padding: 18px 20px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.26);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.report-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.report-modal-header h2 {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.report-close-btn {
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 1.3rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.report-coords-label {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.report-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.report-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.report-type-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.14s ease;
+}
+
+.report-type-chip input {
+  accent-color: var(--color-route);
+  margin: 0;
+}
+
+.report-type-chip:has(input:checked) {
+  background: #e0f2fe;
+  border-color: var(--color-route);
+  color: var(--text-primary);
+}
+
+.rt-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.rt-com { background: #059669; }
+.rt-sem { background: #e11d48; }
+.rt-interditado { background: #ea580c; }
+.rt-perigo { background: #7c3aed; }
+.rt-apoio { background: #0284c7; }
+
+.report-field-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.report-form input[type="text"],
+.report-form textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+  font-family: inherit;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+  resize: vertical;
+}
+
+.report-form input[type="text"]:focus,
+.report-form textarea:focus {
+  outline: none;
+  background: var(--bg-surface);
+  border-color: var(--color-route);
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
+}
+
+.report-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.report-cancel-btn,
+.report-save-btn {
+  height: 42px;
+  border-radius: var(--radius-sm);
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.report-cancel-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+}
+
+.report-save-btn {
+  border: none;
+  background: var(--color-route);
+  color: #fff;
+}
+
+.report-save-btn:hover {
+  background: var(--color-route-dark);
+}
+
+/* Marcadores colaborativos no mapa */
+.report-pin {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2.5px solid #ffffff;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.35);
+}
+
+.popup-delete-btn {
+  margin-top: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid #fecdd3;
+  background: #fff1f2;
+  color: #be123c;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.popup-delete-btn:hover {
+  background: #e11d48;
+  color: #fff;
+  border-color: #e11d48;
+}
+
+/* ==========================================================================
+   Responsividade (Mobile-First para Navegação)
    ========================================================================== */
 @media (max-width: 820px) {
   .app-shell {
@@ -1184,32 +1431,56 @@ html, body {
   .sidebar {
     width: 100%;
     height: auto;
-    max-height: 56vh;
+    max-height: 48vh;
     border-right: none;
     border-top: 1px solid var(--border-color);
-    border-radius: 16px 16px 0 0;
-    box-shadow: 0 -4px 24px rgba(15, 23, 42, 0.14);
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.16);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
   .sidebar.collapsed .sidebar-content {
     display: none;
   }
 
+  .brand-header {
+    padding: 12px 16px;
+  }
+
   .sidebar-toggle-mobile {
     display: flex;
+    width: 40px;
+    height: 40px;
   }
 
   .sidebar.collapsed .sidebar-toggle-mobile svg {
     transform: rotate(180deg);
   }
 
+  .primary-btn,
+  .nav-start-btn,
+  .nav-gps-btn,
+  .mode-btn,
+  .autocomplete-wrap input {
+    min-height: 42px;
+  }
+
   .map-legend {
-    bottom: 12px;
-    left: 12px;
+    bottom: 10px;
+    left: 10px;
     right: auto;
     gap: 8px;
-    font-size: 0.7rem;
-    padding: 6px 10px;
+    font-size: 0.68rem;
+    padding: 5px 9px;
+    max-width: 58vw;
+  }
+
+  .fab-report {
+    bottom: 12px;
+    right: 12px;
+    height: 44px;
+    padding: 0 14px;
+    font-size: 0.78rem;
   }
 
   .nav-hud {
@@ -1218,5 +1489,16 @@ html, body {
     right: 10px;
     max-width: none;
     padding: 11px 12px;
+  }
+
+  .report-modal {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .report-modal-card {
+    max-width: none;
+    border-radius: 18px 18px 0 0;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
   }
 }

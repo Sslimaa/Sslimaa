@@ -153,6 +153,7 @@
     ciclofaixa: L.layerGroup().addTo(map),
     compartilhada: L.layerGroup().addTo(map),
     pois: L.layerGroup().addTo(map),
+    reports: L.layerGroup().addTo(map),
     osmExtra: L.layerGroup().addTo(map),
     route: L.layerGroup().addTo(map),
     pins: L.layerGroup().addTo(map)
@@ -660,18 +661,30 @@
   const pickOriginBtn = document.getElementById("pickOriginBtn");
   const pickDestBtn = document.getElementById("pickDestBtn");
 
+  const addReportBtn = document.getElementById("addReportBtn");
+
   function setPickMode(target) {
     state.pickTarget = target;
     pickOriginBtn.classList.toggle("active", target === "origin");
     pickDestBtn.classList.toggle("active", target === "dest");
+    addReportBtn.classList.toggle("active", target === "report");
 
     if (target) {
-      pickBannerText.textContent =
-        target === "origin"
-          ? "Clique no mapa para escolher a partida."
-          : "Clique no mapa para escolher a chegada.";
+      if (target === "origin") {
+        pickBannerText.textContent = "Toque no mapa para escolher a partida.";
+      } else if (target === "dest") {
+        pickBannerText.textContent = "Toque no mapa para escolher a chegada.";
+      } else {
+        pickBannerText.textContent = "Toque no mapa onde deseja marcar o ponto.";
+      }
       pickBanner.classList.remove("hidden");
       map.getContainer().style.cursor = "crosshair";
+      // No mobile, recolhe o painel para facilitar tocar no mapa
+      if (target === "report" && window.innerWidth <= 820) {
+        sidebar.classList.add("collapsed");
+        sidebarToggle.setAttribute("aria-expanded", "false");
+        setTimeout(() => map.invalidateSize(), 220);
+      }
     } else {
       pickBanner.classList.add("hidden");
       map.getContainer().style.cursor = "";
@@ -684,10 +697,20 @@
   pickDestBtn.addEventListener("click", () =>
     setPickMode(state.pickTarget === "dest" ? null : "dest")
   );
+  addReportBtn.addEventListener("click", () =>
+    setPickMode(state.pickTarget === "report" ? null : "report")
+  );
   document.getElementById("cancelPickBtn").addEventListener("click", () => setPickMode(null));
 
   map.on("click", (e) => {
     if (!state.pickTarget) return;
+
+    if (state.pickTarget === "report") {
+      setPickMode(null);
+      openReportModal(e.latlng.lat, e.latlng.lng);
+      return;
+    }
+
     const nearest = findNearestNode(e.latlng.lat, e.latlng.lng);
     if (nearest.id) {
       setPoint(state.pickTarget, nearest.id);
@@ -737,6 +760,7 @@
   bindLayerToggle("layerCiclovia", "ciclovia");
   bindLayerToggle("layerCiclofaixa", "ciclofaixa");
   bindLayerToggle("layerCompartilhada", "compartilhada");
+  bindLayerToggle("layerReports", "reports");
 
   // Toggle mobile sidebar
   const sidebar = document.getElementById("sidebar");
@@ -1015,12 +1039,21 @@
     state.nav.rafId = requestAnimationFrame(runSimulationFrame);
   }
 
+  function collapseSidebarForMobileNav() {
+    if (window.innerWidth <= 820) {
+      sidebar.classList.add("collapsed");
+      sidebarToggle.setAttribute("aria-expanded", "false");
+      setTimeout(() => map.invalidateSize(), 260);
+    }
+  }
+
   function startSimulationNavigation() {
     if (!state.activeRoute) {
       showToast("Trace uma rota primeiro para iniciar a navegação.");
       return;
     }
     stopNavigation();
+    collapseSidebarForMobileNav();
     state.nav.active = true;
     state.nav.mode = "sim";
     state.nav.paused = false;
@@ -1051,6 +1084,7 @@
     }
 
     stopNavigation();
+    collapseSidebarForMobileNav();
     state.nav.active = true;
     state.nav.mode = "gps";
     navModePill.textContent = "GPS ao vivo";
@@ -1113,4 +1147,141 @@
       window.speechSynthesis.cancel();
     }
   });
+
+  // =========================================================================
+  // Marcação Colaborativa de Pontos (persistido em localStorage)
+  // =========================================================================
+  const REPORTS_STORAGE_KEY = "ciclomaceio_user_reports_v1";
+  const REPORT_META = {
+    com_ciclovia: { label: "Com ciclovia", color: "#059669", badge: "C" },
+    sem_ciclovia: { label: "Sem ciclovia", color: "#e11d48", badge: "S" },
+    interditado: { label: "Interditado / Obra", color: "#ea580c", badge: "!" },
+    perigo: { label: "Perigo / Buraco", color: "#7c3aed", badge: "▲" },
+    bicicletario: { label: "Bicicletário / Apoio", color: "#0284c7", badge: "P" }
+  };
+
+  const reportModal = document.getElementById("reportModal");
+  const reportForm = document.getElementById("reportForm");
+  const reportCoordsLabel = document.getElementById("reportCoordsLabel");
+  const reportTitleInput = document.getElementById("reportTitleInput");
+  const reportDescInput = document.getElementById("reportDescInput");
+  const reportCountEl = document.getElementById("reportCount");
+
+  let pendingReportCoords = null;
+  let userReports = loadReports();
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function loadReports() {
+    try {
+      const raw = localStorage.getItem(REPORTS_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveReports() {
+    try {
+      localStorage.setItem(REPORTS_STORAGE_KEY, JSON.stringify(userReports));
+    } catch (_) {
+      showToast("Não foi possível salvar no armazenamento local.");
+    }
+  }
+
+  function renderReports() {
+    layers.reports.clearLayers();
+    reportCountEl.textContent = String(userReports.length);
+
+    userReports.forEach((rep) => {
+      const meta = REPORT_META[rep.type] || REPORT_META.sem_ciclovia;
+      const marker = L.marker([rep.lat, rep.lng], {
+        icon: L.divIcon({
+          className: "",
+          html: `<div class="report-pin" style="background:${meta.color}" title="${meta.label}">${meta.badge}</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        }),
+        zIndexOffset: 700
+      });
+
+      const popupEl = document.createElement("div");
+      const titleText = rep.title ? escapeHtml(rep.title) : meta.label;
+      const descHtml = rep.description
+        ? `<div style="margin-top:4px;color:#334155;">${escapeHtml(rep.description)}</div>`
+        : "";
+      const dateStr = rep.createdAt
+        ? new Date(rep.createdAt).toLocaleDateString("pt-BR")
+        : "";
+
+      popupEl.innerHTML = `
+        <div class="popup-tag" style="background:${meta.color}">${meta.label}</div>
+        <div class="popup-title">${titleText}</div>
+        ${descHtml}
+        <div style="margin-top:5px;font-size:0.7rem;color:#64748b;">
+          Marcado em ${dateStr || "hoje"}
+        </div>
+        <button type="button" class="popup-delete-btn" data-id="${rep.id}">Remover marcação</button>
+      `;
+
+      popupEl.querySelector(".popup-delete-btn").addEventListener("click", () => {
+        userReports = userReports.filter((item) => item.id !== rep.id);
+        saveReports();
+        renderReports();
+        showToast("Marcação removida.");
+      });
+
+      marker.bindPopup(popupEl);
+      marker.addTo(layers.reports);
+    });
+  }
+
+  function openReportModal(lat, lng) {
+    pendingReportCoords = { lat, lng };
+    reportCoordsLabel.textContent = `Coordenadas: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    reportTitleInput.value = "";
+    reportDescInput.value = "";
+    reportModal.classList.remove("hidden");
+  }
+
+  function closeReportModal() {
+    pendingReportCoords = null;
+    reportModal.classList.add("hidden");
+  }
+
+  document.getElementById("reportCloseBtn").addEventListener("click", closeReportModal);
+  document.getElementById("reportCancelBtn").addEventListener("click", closeReportModal);
+  document.getElementById("reportModalBackdrop").addEventListener("click", closeReportModal);
+
+  reportForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!pendingReportCoords) return;
+
+    const checked = reportForm.querySelector('input[name="reportType"]:checked');
+    const type = checked ? checked.value : "sem_ciclovia";
+
+    userReports.push({
+      id: "rep_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+      type,
+      lat: pendingReportCoords.lat,
+      lng: pendingReportCoords.lng,
+      title: reportTitleInput.value.trim(),
+      description: reportDescInput.value.trim(),
+      createdAt: new Date().toISOString()
+    });
+
+    saveReports();
+    renderReports();
+    closeReportModal();
+    showToast(`Ponto marcado como "${REPORT_META[type].label}"!`);
+  });
+
+  renderReports();
 })();

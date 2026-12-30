@@ -2,8 +2,13 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0284c7" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <link rel="manifest" href="manifest.json" />
   <title>CicloMaceió — Ciclovias e Rotas de Bicicleta em Maceió/AL</title>
   <meta name="description" content="Localize as ciclovias e ciclofaixas de Maceió/AL e trace a melhor rota de bicicleta selecionando o ponto de partida e chegada." />
 
@@ -306,6 +311,63 @@
           </div>
         </div>
       </section>
+
+      <!-- Botão Flutuante para Marcar Ponto (Mobile-friendly) -->
+      <button class="fab-report" id="addReportBtn" type="button" title="Marcar novo ponto no mapa" aria-label="Marcar novo ponto no mapa">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+        <span>Marcar ponto</span>
+      </button>
+
+      <!-- Modal / Bottom Sheet para Registrar Novo Ponto -->
+      <div class="report-modal hidden" id="reportModal" role="dialog" aria-modal="true" aria-labelledby="reportModalTitle">
+        <div class="report-modal-backdrop" id="reportModalBackdrop"></div>
+        <div class="report-modal-card">
+          <div class="report-modal-header">
+            <h2 id="reportModalTitle">Marcar ponto no mapa</h2>
+            <button type="button" class="report-close-btn" id="reportCloseBtn" aria-label="Fechar">&times;</button>
+          </div>
+          <p class="report-coords-label" id="reportCoordsLabel">Local selecionado no mapa</p>
+
+          <form id="reportForm" class="report-form">
+            <div class="report-types" role="radiogroup" aria-label="Categoria do ponto">
+              <label class="report-type-chip">
+                <input type="radio" name="reportType" value="com_ciclovia" checked />
+                <span class="rt-dot rt-com"></span>Com ciclovia
+              </label>
+              <label class="report-type-chip">
+                <input type="radio" name="reportType" value="sem_ciclovia" />
+                <span class="rt-dot rt-sem"></span>Sem ciclovia
+              </label>
+              <label class="report-type-chip">
+                <input type="radio" name="reportType" value="interditado" />
+                <span class="rt-dot rt-interditado"></span>Interditado / Obra
+              </label>
+              <label class="report-type-chip">
+                <input type="radio" name="reportType" value="perigo" />
+                <span class="rt-dot rt-perigo"></span>Perigo / Buraco
+              </label>
+              <label class="report-type-chip">
+                <input type="radio" name="reportType" value="bicicletario" />
+                <span class="rt-dot rt-apoio"></span>Bicicletário / Apoio
+              </label>
+            </div>
+
+            <label class="report-field-label" for="reportTitleInput">Local ou referência (opcional)</label>
+            <input type="text" id="reportTitleInput" placeholder="Ex: Cruzamento da Av. Jatiúca" maxlength="80" />
+
+            <label class="report-field-label" for="reportDescInput">Observação (opcional)</label>
+            <textarea id="reportDescInput" rows="2" placeholder="Ex: Obra bloqueando a pista, pouca iluminação..." maxlength="220"></textarea>
+
+            <div class="report-actions">
+              <button type="button" class="report-cancel-btn" id="reportCancelBtn">Cancelar</button>
+              <button type="submit" class="report-save-btn">Salvar ponto</button>
+            </div>
+          </form>
+        </div>
+      </div>
 
       <!-- Legenda Flutuante -->
       <div class="map-legend" aria-label="Legenda do mapa">
