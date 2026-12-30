@@ -936,6 +936,244 @@ html, body {
 }
 
 /* ==========================================================================
+   Navegação Ativa (Botões, HUD, Ciclista e Passo Ativo)
+   ========================================================================== */
+.nav-launch-row {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 8px;
+}
+
+.nav-start-btn,
+.nav-gps-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.nav-start-btn {
+  border: none;
+  background: var(--color-ciclovia);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.28);
+}
+
+.nav-start-btn:hover {
+  background: #047857;
+}
+
+.nav-gps-btn {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.nav-gps-btn:hover {
+  border-color: var(--color-route);
+  color: var(--color-route-dark);
+  background: #f0f9ff;
+}
+
+.step-item.active-step {
+  border-color: var(--color-route);
+  background: #f0f9ff;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.14);
+}
+
+/* HUD Flutuante no topo do mapa */
+.nav-hud {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  right: 72px;
+  max-width: 440px;
+  z-index: 1050;
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(10px);
+  color: #ffffff;
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nav-hud-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.nav-arrow-box {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--color-ciclovia);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nav-hud-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.nav-hud-badge-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+
+.nav-mode-pill {
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: rgba(255, 255, 255, 0.16);
+  color: #e2e8f0;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.nav-step-dist {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #38bdf8;
+}
+
+.nav-instruction {
+  font-family: "Plus Jakarta Sans", sans-serif;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #ffffff;
+}
+
+.nav-sub {
+  font-size: 0.75rem;
+  color: #cbd5e1;
+  margin-top: 2px;
+}
+
+.nav-progress-track {
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.nav-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #10b981, #38bdf8);
+  transition: width 0.25s linear;
+}
+
+.nav-hud-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.nav-remaining {
+  font-size: 0.78rem;
+  color: #cbd5e1;
+}
+
+.nav-remaining strong {
+  color: #ffffff;
+}
+
+.nav-hud-controls {
+  display: flex;
+  gap: 6px;
+}
+
+.nav-ctrl-btn {
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 0.73rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.nav-ctrl-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.nav-ctrl-btn.active {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #fff;
+}
+
+.nav-stop-btn {
+  background: rgba(225, 29, 72, 0.22);
+  border-color: rgba(244, 63, 94, 0.5);
+  color: #fecdd3;
+}
+
+.nav-stop-btn:hover {
+  background: #e11d48;
+  color: #fff;
+}
+
+/* Marcador animado do ciclista */
+.cyclist-marker {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cyclist-pulse {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(2, 132, 199, 0.28);
+  animation: cyclistPulse 1.6s ease-out infinite;
+}
+
+.cyclist-core {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #0284c7;
+  border: 3px solid #ffffff;
+  box-shadow: 0 2px 10px rgba(2, 132, 199, 0.55);
+}
+
+@keyframes cyclistPulse {
+  0% { transform: scale(0.75); opacity: 0.9; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+
+/* ==========================================================================
    Responsividade (Mobile)
    ========================================================================== */
 @media (max-width: 820px) {
@@ -972,5 +1210,13 @@ html, body {
     gap: 8px;
     font-size: 0.7rem;
     padding: 6px 10px;
+  }
+
+  .nav-hud {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    max-width: none;
+    padding: 11px 12px;
   }
 }

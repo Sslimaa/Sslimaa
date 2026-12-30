@@ -166,6 +166,21 @@
             <span><i class="swatch swatch-compartilhada"></i><b id="pctCompartilhada">0%</b> Via urbana</span>
           </div>
 
+          <div class="nav-launch-row">
+            <button class="nav-start-btn" id="startSimNavBtn" type="button">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <polygon points="5 3 19 12 5 21 5 3"></polygon>
+              </svg>
+              Simular navegação
+            </button>
+            <button class="nav-gps-btn" id="startGpsNavBtn" type="button" title="Usar GPS real no celular ou navegador">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
+              </svg>
+              GPS ao vivo
+            </button>
+          </div>
+
           <div class="steps-wrap">
             <h3>Trechos da rota</h3>
             <ol class="steps-list" id="routeSteps"></ol>
@@ -249,6 +264,48 @@
     <!-- Área do Mapa -->
     <main class="map-container">
       <div id="map" role="application" aria-label="Mapa interativo das ciclovias de Maceió"></div>
+
+      <!-- HUD de Navegação Ativa -->
+      <section class="nav-hud hidden" id="navHud" aria-live="polite" aria-label="Navegação ativa">
+        <div class="nav-hud-main">
+          <div class="nav-arrow-box" id="navArrowBox" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="19" x2="12" y2="5"></line>
+              <polyline points="5 12 12 5 19 12"></polyline>
+            </svg>
+          </div>
+          <div class="nav-hud-text">
+            <div class="nav-hud-badge-row">
+              <span class="nav-mode-pill" id="navModePill">Simulação</span>
+              <span class="nav-step-dist" id="navStepDist">0 m</span>
+            </div>
+            <div class="nav-instruction" id="navInstruction">Preparando rota...</div>
+            <div class="nav-sub" id="navSubInstruction">Siga pela ciclovia indicada</div>
+          </div>
+        </div>
+
+        <div class="nav-progress-track">
+          <div class="nav-progress-fill" id="navProgressFill" style="width: 0%"></div>
+        </div>
+
+        <div class="nav-hud-footer">
+          <div class="nav-remaining">
+            <strong id="navRemainDist">0,0 km</strong> restantes &bull;
+            <span id="navRemainTime">0 min</span>
+          </div>
+          <div class="nav-hud-controls">
+            <button type="button" class="nav-ctrl-btn active" id="navVoiceBtn" title="Ativar/desativar voz">
+              Voz
+            </button>
+            <button type="button" class="nav-ctrl-btn" id="navPauseBtn" title="Pausar/retomar simulação">
+              Pausar
+            </button>
+            <button type="button" class="nav-ctrl-btn nav-stop-btn" id="navStopBtn" title="Encerrar navegação">
+              Parar
+            </button>
+          </div>
+        </div>
+      </section>
 
       <!-- Legenda Flutuante -->
       <div class="map-legend" aria-label="Legenda do mapa">

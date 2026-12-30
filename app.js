@@ -26,7 +26,20 @@
     destId: null,
     mode: "safe",
     pickTarget: null, // "origin" | "dest" | null
-    osmLoaded: false
+    osmLoaded: false,
+    activeRoute: null,
+    nav: {
+      active: false,
+      mode: null, // "sim" | "gps"
+      paused: false,
+      voice: true,
+      currentStepIdx: -1,
+      progressDist: 0,
+      rafId: null,
+      lastFrameTs: 0,
+      watchId: null,
+      marker: null
+    }
   };
 
   // =========================================================================
@@ -407,17 +420,31 @@
       return;
     }
 
+    stopNavigation();
     layers.route.clearLayers();
 
-    // Constrói coordenadas completas da rota
+    // Constrói coordenadas completas da rota e intervalos por trecho
     let fullCoords = [];
     let totalKm = 0;
     const byType = { ciclovia: 0, ciclofaixa: 0, compartilhada: 0 };
+    const stepRanges = [];
 
     edges.forEach((edge, idx) => {
       const seg = edge.segment;
+      const startKm = totalKm;
       totalKm += seg.distanceKm;
+      const endKm = totalKm;
       byType[seg.type] += seg.distanceKm;
+
+      stepRanges.push({
+        name: seg.name,
+        type: seg.type,
+        surface: seg.surface,
+        lighting: seg.lighting,
+        startKm,
+        endKm,
+        distanceKm: seg.distanceKm
+      });
 
       const coords = edge.reverse ? [...seg.path].reverse() : seg.path;
       if (idx === 0) {
@@ -426,6 +453,22 @@
         fullCoords = fullCoords.concat(coords.slice(1));
       }
     });
+
+    const cumulativeKm = [0];
+    for (let i = 1; i < fullCoords.length; i++) {
+      cumulativeKm.push(
+        cumulativeKm[i - 1] +
+          haversineKm(fullCoords[i - 1][0], fullCoords[i - 1][1], fullCoords[i][0], fullCoords[i][1])
+      );
+    }
+
+    state.activeRoute = {
+      edges,
+      fullCoords,
+      cumulativeKm,
+      totalKm: cumulativeKm[cumulativeKm.length - 1] || totalKm,
+      stepRanges
+    };
 
     // Contorno branco suave + linha principal azul oceano
     L.polyline(fullCoords, {
@@ -575,6 +618,8 @@
     state.destId = null;
     originInput.value = "";
     destInput.value = "";
+    stopNavigation();
+    state.activeRoute = null;
     layers.route.clearLayers();
     layers.pins.clearLayers();
     setRouteFocusMode(false);
@@ -757,6 +802,315 @@
       osmBtn.disabled = false;
       osmLabel.textContent = "Tentar novamente (OpenStreetMap)";
       showToast("Não foi possível consultar o OpenStreetMap agora. A malha local continua ativa.");
+    }
+  });
+  // =========================================================================
+  // Sistema de Navegação (Simulação + GPS ao vivo + Voz em pt-BR)
+  // =========================================================================
+  const navHud = document.getElementById("navHud");
+  const navModePill = document.getElementById("navModePill");
+  const navStepDist = document.getElementById("navStepDist");
+  const navInstruction = document.getElementById("navInstruction");
+  const navSubInstruction = document.getElementById("navSubInstruction");
+  const navProgressFill = document.getElementById("navProgressFill");
+  const navRemainDist = document.getElementById("navRemainDist");
+  const navRemainTime = document.getElementById("navRemainTime");
+  const navVoiceBtn = document.getElementById("navVoiceBtn");
+  const navPauseBtn = document.getElementById("navPauseBtn");
+  const navArrowBox = document.getElementById("navArrowBox");
+
+  function speakText(text) {
+    if (!state.nav.voice || !("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "pt-BR";
+      utter.rate = 1.05;
+      window.speechSynthesis.speak(utter);
+    } catch (_) {
+      // Silencia erro caso navegador bloqueie fala automática
+    }
+  }
+
+  function formatMetersOrKm(km) {
+    if (km < 1) return `${Math.max(0, Math.round(km * 1000))} m`;
+    return formatKm(km);
+  }
+
+  function getPointAtDistance(route, distKm) {
+    const { fullCoords, cumulativeKm, totalKm } = route;
+    const clamped = Math.max(0, Math.min(distKm, totalKm));
+    for (let i = 1; i < cumulativeKm.length; i++) {
+      if (clamped <= cumulativeKm[i]) {
+        const segStart = cumulativeKm[i - 1];
+        const segEnd = cumulativeKm[i];
+        const span = segEnd - segStart;
+        const t = span > 0 ? (clamped - segStart) / span : 0;
+        const lat = fullCoords[i - 1][0] + (fullCoords[i][0] - fullCoords[i - 1][0]) * t;
+        const lng = fullCoords[i - 1][1] + (fullCoords[i][1] - fullCoords[i - 1][1]) * t;
+        return [lat, lng];
+      }
+    }
+    return fullCoords[fullCoords.length - 1];
+  }
+
+  function findClosestDistanceOnRoute(route, lat, lng) {
+    const { fullCoords, cumulativeKm } = route;
+    let bestDistToPoint = Infinity;
+    let bestRouteKm = 0;
+
+    for (let i = 0; i < fullCoords.length; i++) {
+      const d = haversineKm(lat, lng, fullCoords[i][0], fullCoords[i][1]);
+      if (d < bestDistToPoint) {
+        bestDistToPoint = d;
+        bestRouteKm = cumulativeKm[i];
+      }
+    }
+    return bestRouteKm;
+  }
+
+  function updateCyclistMarker(latlng) {
+    if (!state.nav.marker) {
+      state.nav.marker = L.marker(latlng, {
+        icon: L.divIcon({
+          className: "",
+          html: `<div class="cyclist-marker"><div class="cyclist-pulse"></div><div class="cyclist-core"></div></div>`,
+          iconSize: [22, 22],
+          iconAnchor: [11, 11]
+        }),
+        zIndexOffset: 900
+      }).addTo(layers.pins);
+    } else {
+      state.nav.marker.setLatLng(latlng);
+    }
+  }
+
+  function highlightActiveStep(stepIdx) {
+    const items = document.querySelectorAll("#routeSteps .step-item");
+    items.forEach((el, i) => {
+      el.classList.toggle("active-step", i === stepIdx);
+    });
+    if (items[stepIdx]) {
+      items[stepIdx].scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+
+  function updateNavigationUI(progressKm, announceChange = true) {
+    const route = state.activeRoute;
+    if (!route) return;
+
+    const clamped = Math.max(0, Math.min(progressKm, route.totalKm));
+    const remainKm = Math.max(0, route.totalKm - clamped);
+    const pct = route.totalKm > 0 ? Math.min(100, (clamped / route.totalKm) * 100) : 100;
+
+    navProgressFill.style.width = `${pct.toFixed(1)}%`;
+    navRemainDist.textContent = formatKm(remainKm);
+    navRemainTime.textContent = remainKm < 0.05 ? "Chegando" : formatTime(remainKm);
+
+    // Identifica trecho atual
+    let stepIdx = route.stepRanges.length - 1;
+    for (let i = 0; i < route.stepRanges.length; i++) {
+      if (clamped <= route.stepRanges[i].endKm + 0.001) {
+        stepIdx = i;
+        break;
+      }
+    }
+
+    const step = route.stepRanges[stepIdx];
+    const meta = TYPE_META[step.type];
+    const distLeftInStep = Math.max(0, step.endKm - clamped);
+
+    navArrowBox.style.background = meta.color;
+    navStepDist.textContent = formatMetersOrKm(distLeftInStep);
+    navInstruction.textContent = `Siga por ${step.name}`;
+    navSubInstruction.textContent = `${meta.label} • Piso: ${step.surface} • Iluminação: ${step.lighting}`;
+
+    if (stepIdx !== state.nav.currentStepIdx) {
+      state.nav.currentStepIdx = stepIdx;
+      highlightActiveStep(stepIdx);
+      if (announceChange) {
+        speakText(
+          stepIdx === 0
+            ? `Iniciando navegação. Siga por ${step.name}.`
+            : `Agora siga por ${step.name}.`
+        );
+      }
+    }
+  }
+
+  function finishNavigation() {
+    const destName = state.destId && data.nodes[state.destId] ? data.nodes[state.destId].name : "seu destino";
+    navInstruction.textContent = `Você chegou em ${destName}!`;
+    navSubInstruction.textContent = "Navegação concluída com sucesso.";
+    navStepDist.textContent = "0 m";
+    navProgressFill.style.width = "100%";
+    navRemainDist.textContent = "0,0 km";
+    navRemainTime.textContent = "Chegou";
+    speakText(`Você chegou ao seu destino: ${destName}.`);
+    showToast(`Você chegou em ${destName}!`);
+
+    if (state.nav.rafId) {
+      cancelAnimationFrame(state.nav.rafId);
+      state.nav.rafId = null;
+    }
+    navPauseBtn.classList.add("hidden");
+  }
+
+  function stopNavigation() {
+    state.nav.active = false;
+    state.nav.paused = false;
+    state.nav.mode = null;
+    state.nav.currentStepIdx = -1;
+    state.nav.progressDist = 0;
+
+    if (state.nav.rafId) {
+      cancelAnimationFrame(state.nav.rafId);
+      state.nav.rafId = null;
+    }
+    if (state.nav.watchId !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(state.nav.watchId);
+      state.nav.watchId = null;
+    }
+    if (state.nav.marker) {
+      layers.pins.removeLayer(state.nav.marker);
+      state.nav.marker = null;
+    }
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+
+    navHud.classList.add("hidden");
+    navPauseBtn.classList.remove("hidden");
+    navPauseBtn.textContent = "Pausar";
+    document.querySelectorAll("#routeSteps .step-item").forEach((el) => {
+      el.classList.remove("active-step");
+    });
+  }
+
+  function runSimulationFrame(ts) {
+    if (!state.nav.active || state.nav.mode !== "sim" || state.nav.paused) return;
+    if (!state.nav.lastFrameTs) state.nav.lastFrameTs = ts;
+    const dtSec = Math.min(0.25, (ts - state.nav.lastFrameTs) / 1000);
+    state.nav.lastFrameTs = ts;
+
+    const route = state.activeRoute;
+    // Simula a rota inteira em ~20 a 32 segundos dependendo da extensão
+    const simSpeedKmPerSec = Math.max(0.18, route.totalKm / 26);
+    state.nav.progressDist += simSpeedKmPerSec * dtSec;
+
+    if (state.nav.progressDist >= route.totalKm) {
+      state.nav.progressDist = route.totalKm;
+      const endPt = getPointAtDistance(route, route.totalKm);
+      updateCyclistMarker(endPt);
+      map.panTo(endPt, { animate: true });
+      finishNavigation();
+      return;
+    }
+
+    const pt = getPointAtDistance(route, state.nav.progressDist);
+    updateCyclistMarker(pt);
+    map.panTo(pt, { animate: false });
+    updateNavigationUI(state.nav.progressDist, true);
+
+    state.nav.rafId = requestAnimationFrame(runSimulationFrame);
+  }
+
+  function startSimulationNavigation() {
+    if (!state.activeRoute) {
+      showToast("Trace uma rota primeiro para iniciar a navegação.");
+      return;
+    }
+    stopNavigation();
+    state.nav.active = true;
+    state.nav.mode = "sim";
+    state.nav.paused = false;
+    state.nav.progressDist = 0;
+    state.nav.lastFrameTs = 0;
+
+    navModePill.textContent = "Simulação";
+    navPauseBtn.classList.remove("hidden");
+    navPauseBtn.textContent = "Pausar";
+    navHud.classList.remove("hidden");
+
+    const startPt = state.activeRoute.fullCoords[0];
+    updateCyclistMarker(startPt);
+    map.setView(startPt, 15, { animate: true });
+    updateNavigationUI(0, true);
+
+    state.nav.rafId = requestAnimationFrame(runSimulationFrame);
+  }
+
+  function startGpsNavigation() {
+    if (!state.activeRoute) {
+      showToast("Trace uma rota primeiro para iniciar a navegação.");
+      return;
+    }
+    if (!navigator.geolocation) {
+      showToast("GPS não disponível neste dispositivo. Use o modo Simular navegação.");
+      return;
+    }
+
+    stopNavigation();
+    state.nav.active = true;
+    state.nav.mode = "gps";
+    navModePill.textContent = "GPS ao vivo";
+    navPauseBtn.classList.add("hidden");
+    navHud.classList.remove("hidden");
+
+    const startPt = state.activeRoute.fullCoords[0];
+    updateCyclistMarker(startPt);
+    updateNavigationUI(0, true);
+    showToast("Aguardando sinal do GPS...");
+
+    state.nav.watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (!state.nav.active || state.nav.mode !== "gps") return;
+        const { latitude, longitude } = pos.coords;
+        updateCyclistMarker([latitude, longitude]);
+        map.panTo([latitude, longitude], { animate: true });
+
+        const routeKm = findClosestDistanceOnRoute(state.activeRoute, latitude, longitude);
+        state.nav.progressDist = routeKm;
+        updateNavigationUI(routeKm, true);
+
+        if (routeKm >= state.activeRoute.totalKm - 0.05) {
+          finishNavigation();
+        }
+      },
+      () => {
+        showToast("Não foi possível acessar o GPS. Tente o modo Simular navegação.");
+        stopNavigation();
+      },
+      { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+    );
+  }
+
+  document.getElementById("startSimNavBtn").addEventListener("click", startSimulationNavigation);
+  document.getElementById("startGpsNavBtn").addEventListener("click", startGpsNavigation);
+  document.getElementById("navStopBtn").addEventListener("click", () => {
+    stopNavigation();
+    if (state.activeRoute) {
+      const bounds = L.latLngBounds(state.activeRoute.fullCoords);
+      map.fitBounds(bounds, { padding: [60, 60] });
+    }
+  });
+
+  navPauseBtn.addEventListener("click", () => {
+    if (!state.nav.active || state.nav.mode !== "sim") return;
+    state.nav.paused = !state.nav.paused;
+    navPauseBtn.textContent = state.nav.paused ? "Retomar" : "Pausar";
+    if (!state.nav.paused) {
+      state.nav.lastFrameTs = 0;
+      state.nav.rafId = requestAnimationFrame(runSimulationFrame);
+    }
+  });
+
+  navVoiceBtn.addEventListener("click", () => {
+    state.nav.voice = !state.nav.voice;
+    navVoiceBtn.classList.toggle("active", state.nav.voice);
+    navVoiceBtn.textContent = state.nav.voice ? "Voz" : "Mudo";
+    if (!state.nav.voice && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
     }
   });
 })();
