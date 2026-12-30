@@ -88,10 +88,32 @@
 
   L.control.zoom({ position: "topright" }).addTo(map);
 
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    maxZoom: 19
-  }).addTo(map);
+  const baseMaps = {
+    "Mapa de Ruas": L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+      {
+        attribution: "Tiles &copy; Esri &mdash; Source: Esri, TomTom, Garmin, FAO, NOAA, USGS",
+        maxZoom: 19
+      }
+    ),
+    "Satélite": L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      {
+        attribution: "Tiles &copy; Esri &mdash; Earthstar Geographics",
+        maxZoom: 19
+      }
+    ),
+    "OpenStreetMap": L.tileLayer(
+      "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        maxZoom: 19
+      }
+    )
+  };
+
+  baseMaps["Mapa de Ruas"].addTo(map);
+  L.control.layers(baseMaps, null, { position: "topright", collapsed: true }).addTo(map);
 
   // Grupos de camadas
   const layers = {
