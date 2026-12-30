@@ -106,8 +106,7 @@
   ]);
 
   const baseMaps = {
-    "Mapa Limpo (Recomendado)": lightGrayBase,
-    "Mapa de Ruas": L.tileLayer(
+    "Mapa Equilibrado": L.tileLayer(
       "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
       {
         attribution: "Tiles &copy; Esri &mdash; Source: Esri, TomTom, Garmin, FAO, NOAA, USGS",
@@ -115,6 +114,7 @@
         className: "tile-streets-soft"
       }
     ),
+    "Mapa Limpo (Cinza)": lightGrayBase,
     "Satélite": L.tileLayer(
       "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
       {
@@ -131,7 +131,7 @@
     )
   };
 
-  baseMaps["Mapa Limpo (Recomendado)"].addTo(map);
+  baseMaps["Mapa Equilibrado"].addTo(map);
   L.control.layers(baseMaps, null, { position: "topright", collapsed: true }).addTo(map);
 
   // Grupos de camadas

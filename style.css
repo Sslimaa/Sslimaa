@@ -859,7 +859,7 @@ html, body {
 }
 
 .tile-streets-soft {
-  filter: saturate(0.28) brightness(1.06) contrast(0.94);
+  filter: saturate(0.58) brightness(1.03) contrast(0.97);
 }
 
 .pin-marker {
